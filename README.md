@@ -1,5 +1,7 @@
 # CreatorSpark
 
+live link -- https://creator-spark-ten.vercel.app/
+
 CreatorSpark is a Groq-first content ideation tool.
 
 ## Flow
