@@ -38,6 +38,7 @@ export type PromptResult = {
   hook: string;
   angle: string;
   imagePrompt: string;
+  caption: string;
   captionStarter: string;
   styleNotes: string;
   negativePrompt: string;

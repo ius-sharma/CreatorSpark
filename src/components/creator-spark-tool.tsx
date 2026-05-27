@@ -328,7 +328,7 @@ export function CreatorSparkTool() {
                     ) : promptResult && selectedIdea ? (
                       <div className="space-y-4">
                         <OutputCard label="Image Generation Prompt" value={promptResult.imagePrompt} accent="brand-orange" mono />
-                        <OutputCard label="Caption / What to write" value={promptResult.captionStarter} accent="brand-gold" />
+                        <OutputCard label="Caption / What to write" value={promptResult.caption} accent="brand-gold" />
                         <CopyButton value={promptResult.imagePrompt} />
                       </div>
                     ) : (

@@ -22,6 +22,7 @@ const promptSchema = z.object({
   hook: z.string().trim().min(1),
   angle: z.string().trim().min(1),
   imagePrompt: z.string().trim().min(1),
+  caption: z.string().trim().min(1),
   captionStarter: z.string().trim().min(1),
   styleNotes: z.string().trim().min(1),
   negativePrompt: z.string().trim().min(1),
@@ -132,11 +133,66 @@ function normalizePromptResponse(rawResponse: unknown, fallbackInput: { niche: s
     return fallbackPrompt(fallbackInput);
   }
 
+  const normalized = parsed.data;
+  const expectedMinimumLength = 220;
+
+  if (
+    normalized.imagePrompt.length < expectedMinimumLength ||
+    normalized.caption.length < 140 ||
+    normalized.captionStarter.length < 60 ||
+    normalized.styleNotes.length < 40 ||
+    normalized.negativePrompt.length < 40
+  ) {
+    return fallbackPrompt(fallbackInput);
+  }
+
   return {
-    ...parsed.data,
-    contentType: parsed.data.contentType as ContentType,
+    ...normalized,
+    contentType: normalized.contentType as ContentType,
     source: 'groq'
   };
+}
+
+function buildDetailedImagePrompt(input: {
+  niche: string;
+  idea: string;
+  platform: Platform;
+  contentType: ContentType;
+  ideaHook?: string;
+  ideaAngle?: string;
+}) {
+  const aspectRatio = input.platform === 'instagram' ? '4:5' : input.platform === 'youtube' ? '16:9' : '1.91:1';
+  const focus = input.ideaHook || input.idea;
+  const angle = input.ideaAngle || `A premium ${input.platform} concept built for ${input.niche}.`;
+
+  return {
+    aspectRatio,
+    contentType: input.contentType,
+    imagePrompt:
+      `Create an ultra-detailed premium ${input.platform} ${input.contentType} visual for ${input.niche}. Main subject/topic: ${input.idea}. Visual scene: show a polished creator-led concept that clearly communicates the idea at a glance. Composition and framing: use a clean editorial layout with strong focal hierarchy, intentional negative space, and framing that fits ${aspectRatio} without cropping the main message. Style direction: premium social-first design, modern creator brand aesthetic, sharp typography, subtle texture, and magazine-quality visual polish. Color palette: warm luxury neutrals with brand-friendly orange and gold accents, balanced against deep charcoal and soft cream tones. Typography style: use bold, highly legible headline typography only if text is present, with minimal words and strong hierarchy. Lighting details: soft directional lighting, controlled highlights, gentle contrast, and crisp separation between subject and background. Mood/emotion: confident, aspirational, high-value, and premium. Background elements: subtle supporting shapes, soft gradients, refined props, and unobtrusive depth layers that never compete with the topic. Design hierarchy: the main idea should dominate first, followed by supporting details, then small accent information. Instagram optimization: prioritize a scroll-stopping 4:5 composition, readable details on mobile, and a carousel-ready premium aesthetic. Use ${focus} as the core hook and emphasize ${angle}.`,
+    styleNotes:
+      `Modern editorial composition, refined spacing, creator-first layout, premium Instagram carousel/post finish, crisp typography, clear hierarchy, and a polished high-end presentation.`,
+    negativePrompt:
+      'blurry text, cluttered layout, noisy background, low contrast, distorted anatomy, cropped subject, oversaturated colors, cheap stock look, messy typography, unreadable text, weak focal point, generic template, random icons, watermark, logo marks'
+  };
+}
+
+function buildDetailedCaption(input: {
+  niche: string;
+  idea: string;
+  ideaHook?: string;
+  ideaAngle?: string;
+}) {
+  const hook = input.ideaHook || `If you create content for ${input.niche}, this is the kind of idea that instantly earns attention.`;
+  const body = input.ideaAngle || `Turn ${input.idea} into a clear, useful post that gives your audience a specific takeaway.`;
+
+  return [
+    `${hook}`,
+    `${body}`,
+    `The goal is simple: keep it clean, make it actionable, and let the value land fast.`,
+    'If this gave you an idea, save it, repost it, or turn it into your next carousel.',
+    '#contentcreator #instagramtips #contentstrategy #creatorworkflow #aicontent #socialmediamarketing #carouseldesign #creatoreconomy'
+  ].join('\n\n');
 }
 
 function fallbackIdeas(niche: string): IdeaSet {
@@ -169,6 +225,12 @@ function fallbackIdeas(niche: string): IdeaSet {
 function fallbackPrompt(input: { niche: string; idea: string; platform: Platform }): PromptResult {
   const aspectRatio = input.platform === 'instagram' ? '4:5' : input.platform === 'youtube' ? '16:9' : '1.91:1';
   const contentType = input.platform === 'instagram' ? 'instagram-carousel' : input.platform === 'youtube' ? 'youtube-long-form' : 'linkedin-thought-leadership';
+  const detailedPrompt = buildDetailedImagePrompt({
+    niche: input.niche,
+    idea: input.idea,
+    platform: input.platform,
+    contentType,
+  });
 
   return {
     platform: input.platform,
@@ -178,10 +240,11 @@ function fallbackPrompt(input: { niche: string; idea: string; platform: Platform
     angle: `Position ${input.idea} as a premium, useful idea for ${input.niche}.`,
     source: 'fallback',
     aspectRatio,
-    imagePrompt: `Create a polished ${input.platform} post image for ${input.niche}. Visualize: ${input.idea}. Use a bold editorial layout, high contrast, modern typography, and a premium creator-brand aesthetic.`,
-    captionStarter: `Hook your audience by framing ${input.idea} as a practical win for ${input.niche}.`,
-    styleNotes: 'Clean composition, strong visual hierarchy, premium social-media finish, no clutter.',
-    negativePrompt: 'blurry text, cluttered layout, low contrast, distorted typography, cheap stock look'
+    imagePrompt: detailedPrompt.imagePrompt,
+    caption: buildDetailedCaption({ niche: input.niche, idea: input.idea }),
+    captionStarter: buildDetailedCaption({ niche: input.niche, idea: input.idea }).split('\n\n')[0],
+    styleNotes: detailedPrompt.styleNotes,
+    negativePrompt: detailedPrompt.negativePrompt
   };
 }
 
@@ -242,11 +305,11 @@ export async function generatePostImagePrompt(input: {
         {
           role: 'system',
           content:
-            'You are a creative art director. Return only valid JSON with keys platform, contentType, ideaTitle, hook, angle, imagePrompt, captionStarter, styleNotes, negativePrompt, and aspectRatio.'
+            'You are a senior creative strategist and art director. Return only valid JSON with keys platform, contentType, ideaTitle, hook, angle, imagePrompt, caption, captionStarter, styleNotes, negativePrompt, and aspectRatio. The imagePrompt must be ultra-detailed, production-ready, and long-form. The caption must be a complete social caption with a strong hook, body, CTA, and relevant hashtags. Do not return short or generic output.'
         },
         {
           role: 'user',
-          content: `Write a premium creator output package for a ${input.platform} post. Niche: ${input.niche}. Content type: ${input.contentType}. Selected idea: ${input.idea}.${input.ideaHook ? ` Hook: ${input.ideaHook}.` : ''}${input.ideaAngle ? ` Angle: ${input.ideaAngle}.` : ''} Return a concise but premium result optimized for a creator workflow.`
+          content: `Write a premium creator output package for a ${input.platform} post. Niche: ${input.niche}. Content type: ${input.contentType}. Selected idea: ${input.idea}.${input.ideaHook ? ` Hook: ${input.ideaHook}.` : ''}${input.ideaAngle ? ` Angle: ${input.ideaAngle}.` : ''} The output must feel ready to paste directly into tools like Midjourney, Flux, Ideogram, or GPT Image. Make the image prompt highly detailed and the caption complete, polished, and niche-specific.`
         }
       ]
     });
